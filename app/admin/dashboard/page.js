@@ -4,6 +4,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
+function formatDateTime(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
 
@@ -146,21 +156,28 @@ export default function AdminDashboardPage() {
   function handleExportCSV() {
     if (filteredReservations.length === 0) return;
 
-    const headers = ["Reservation ID", "Station", "City", "Charger", "Start Time", "Status", "Amount (SAR)"];
+    const headers = [
+      "Reservation ID",
+      "Station",
+      "City",
+      "Charger",
+      "Start Time",
+      "Status",
+      "Amount (SAR)",
+    ];
     const rows = filteredReservations.map((r) => [
       r.id,
       r.chargers?.charging_stations?.name || "",
       r.chargers?.charging_stations?.city || "",
       r.chargers?.label || "",
-      new Date(r.start_time).toLocaleString(),
+      formatDateTime(r.start_time),
       r.status,
       Number(r.total_amount).toFixed(2),
     ]);
 
-    const csvContent =
-      [headers, ...rows]
-        .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-        .join("\n");
+    const csvContent = [headers, ...rows]
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -346,8 +363,8 @@ export default function AdminDashboardPage() {
                         <td className="py-3 pr-4 text-gray-700">
                           {r.chargers?.label || "—"}
                         </td>
-                        <td className="py-3 pr-4 text-gray-700">
-                          {new Date(r.start_time).toLocaleString()}
+                        <td dir="ltr" className="py-3 pr-4 text-gray-700">
+                          {formatDateTime(r.start_time)}
                         </td>
                         <td className="py-3 pr-4">
                           <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 capitalize">

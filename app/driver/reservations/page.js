@@ -6,6 +6,16 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { checkSlotConflict, friendlyReservationError } from "@/lib/reservations";
 
+function formatDateTime(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
 export default function MyReservationsPage() {
   const router = useRouter();
 
@@ -152,7 +162,9 @@ export default function MyReservationsPage() {
 
     // Recalculate total amount based on new duration
     const hours = (newEnd - newStart) / (1000 * 60 * 60);
-    const pricePerKwh = Number(editingRes.chargers?.charging_stations?.price_per_kwh || 1.25);
+    const pricePerKwh = Number(
+      editingRes.chargers?.charging_stations?.price_per_kwh || 1.25
+    );
     const newTotal = Number((hours * 10 * pricePerKwh).toFixed(2));
 
     const { error: updateErr } = await supabase
@@ -327,10 +339,11 @@ export default function MyReservationsPage() {
                   <div className="text-sm text-gray-700 bg-gray-50 rounded-lg p-3 flex flex-col sm:flex-row sm:justify-between gap-1">
                     <span>
                       <strong>Start:</strong>{" "}
-                      {new Date(res.start_time).toLocaleString()}
+                      <span dir="ltr">{formatDateTime(res.start_time)}</span>
                     </span>
                     <span>
-                      <strong>End:</strong> {new Date(res.end_time).toLocaleString()}
+                      <strong>End:</strong>{" "}
+                      <span dir="ltr">{formatDateTime(res.end_time)}</span>
                     </span>
                   </div>
 
@@ -412,14 +425,14 @@ export default function MyReservationsPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">Start Time:</span>
-                <span className="font-medium text-gray-900">
-                  {new Date(detailsRes.start_time).toLocaleString()}
+                <span dir="ltr" className="font-medium text-gray-900">
+                  {formatDateTime(detailsRes.start_time)}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">End Time:</span>
-                <span className="font-medium text-gray-900">
-                  {new Date(detailsRes.end_time).toLocaleString()}
+                <span dir="ltr" className="font-medium text-gray-900">
+                  {formatDateTime(detailsRes.end_time)}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -454,8 +467,8 @@ export default function MyReservationsPage() {
                         <p className="font-medium text-gray-900">
                           Card •••• •••• •••• {p.card_last4}
                         </p>
-                        <p className="text-gray-500">
-                          {new Date(p.paid_at).toLocaleString()}
+                        <p dir="ltr" className="text-gray-500">
+                          {formatDateTime(p.paid_at)}
                         </p>
                       </div>
                       <div className="text-right">
