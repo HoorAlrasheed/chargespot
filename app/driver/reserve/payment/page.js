@@ -5,6 +5,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
+function formatDateTime(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
 function PaymentContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -25,7 +35,6 @@ function PaymentContent() {
   const [paymentRecord, setPaymentRecord] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // 1. Check auth & load reservation
   useEffect(() => {
     async function init() {
       const {
@@ -73,9 +82,24 @@ function PaymentContent() {
 
       setReservation(data);
 
-      // If already confirmed, show confirmation directly
       if (data.status === "confirmed") {
-        setPaymentView("confirmed");
+        const { data: latestSuccess } = await supabase
+          .from("payments")
+          .select("*")
+          .eq("reservation_id", data.id)
+          .eq("status", "success")
+          .order("paid_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (latestSuccess) {
+          setPaymentRecord(latestSuccess);
+          setPaymentView("confirmed");
+        } else {
+          setPaymentView("form");
+        }
+      } else {
+        setPaymentView("form");
       }
 
       setLoading(false);
@@ -84,22 +108,19 @@ function PaymentContent() {
     init();
   }, [router, reservationId]);
 
-  // Sequence Diagram: PaymentGateway.returnPaymentResult()
-  function returnPaymentResult(cleanDigits) {
-    // Test Plan cards:
-    // 4242 4242 4242 4242 -> Success
-    // 4000 0000 0000 0002 -> Failed
+  function evaluateTestCard(cleanDigits) {
     if (cleanDigits === "4000000000000002") {
-      return { success: false, message: "Payment was declined by the card issuer." };
+      return {
+        approved: false,
+        message: "Payment declined by test card issuer.",
+      };
     }
-    if (cleanDigits === "4242424242424242") {
-      return { success: true, message: "Payment approved." };
-    }
-    // Any other 16-digit card succeeds by default
-    return { success: true, message: "Payment approved." };
+    return {
+      approved: true,
+      message: "Payment approved.",
+    };
   }
 
-  // Sequence Diagram: startPayment()
   async function startPayment(e) {
     e.preventDefault();
     setErrorMsg("");
@@ -110,18 +131,33 @@ function PaymentContent() {
       return;
     }
 
-    if (!cardName.trim() || !expiry.trim() || !/^\d{3,4}$/.test(cvv.trim())) {
-      setErrorMsg("Please complete all card details correctly.");
+    if (!cardName.trim() || !/^\d{2}\/\d{2}$/.test(expiry.trim()) || !/^\d{3,4}$/.test(cvv.trim())) {
+      setErrorMsg("Please enter valid cardholder name, expiry (MM/YY), and CVV.");
       return;
     }
 
     setProcessing(true);
 
-    // Only store the last 4 digits (TC-NF-04)
     const cardLast4 = cleanDigits.slice(-4);
-    const result = returnPaymentResult(cleanDigits);
+    const gatewayResult = evaluateTestCard(cleanDigits);
 
-    // Record payment attempt in database (success or failed)
+    // Failed card path: record failed attempt only, do NOT confirm reservation
+    if (!gatewayResult.approved) {
+      await supabase.from("payments").insert({
+        reservation_id: reservation.id,
+        driver_id: user.id,
+        amount: reservation.total_amount,
+        card_last4: cardLast4,
+        status: "failed",
+      });
+
+      setPaymentRecord(null);
+      setProcessing(false);
+      setPaymentView("failed");
+      return;
+    }
+
+    // Approved card path: record success payment first, then confirm reservation
     const { data: savedPayment, error: payError } = await supabase
       .from("payments")
       .insert({
@@ -129,56 +165,48 @@ function PaymentContent() {
         driver_id: user.id,
         amount: reservation.total_amount,
         card_last4: cardLast4,
-        status: result.success ? "success" : "failed",
+        status: "success",
       })
       .select()
       .single();
 
-    if (payError) {
+    if (payError || !savedPayment || savedPayment.status !== "success") {
       setProcessing(false);
-      setErrorMsg("Could not record payment. Please try again.");
+      setErrorMsg("Payment could not be completed. Reservation remains pending payment.");
+      return;
+    }
+
+    const { data: updatedRes, error: resError } = await supabase
+      .from("reservations")
+      .update({ status: "confirmed" })
+      .eq("id", reservation.id)
+      .eq("driver_id", user.id)
+      .select(
+        `
+        *,
+        chargers (
+          label,
+          connector_type,
+          power_kw,
+          charging_stations (
+            name,
+            city
+          )
+        )
+      `
+      )
+      .single();
+
+    setProcessing(false);
+
+    if (resError || !updatedRes || updatedRes.status !== "confirmed") {
+      setErrorMsg("Payment recorded, please refresh to verify booking confirmation.");
       return;
     }
 
     setPaymentRecord(savedPayment);
-
-    if (result.success) {
-      // Confirm reservation in database
-      const { data: updatedRes, error: resError } = await supabase
-        .from("reservations")
-        .update({ status: "confirmed" })
-        .eq("id", reservation.id)
-        .select(
-          `
-          *,
-          chargers (
-            label,
-            connector_type,
-            power_kw,
-            charging_stations (
-              name,
-              city
-            )
-          )
-        `
-        )
-        .single();
-
-      setProcessing(false);
-
-      if (resError) {
-        setErrorMsg("Payment succeeded, but confirming the reservation failed.");
-        return;
-      }
-
-      setReservation(updatedRes);
-      // Sequence Diagram: showConfirmation()
-      setPaymentView("confirmed");
-    } else {
-      setProcessing(false);
-      // Sequence Diagram: askToRetryPayment()
-      setPaymentView("failed");
-    }
+    setReservation(updatedRes);
+    setPaymentView("confirmed");
   }
 
   function handleRetry() {
@@ -223,15 +251,14 @@ function PaymentContent() {
   return (
     <div className="min-h-screen bg-gray-50 py-8 px-4">
       <div className="max-w-xl mx-auto bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        {/* VIEW 1: Booking Confirmed (showConfirmation) */}
-        {paymentView === "confirmed" && (
+        {paymentView === "confirmed" && paymentRecord?.status === "success" && reservation.status === "confirmed" && (
           <div className="space-y-5">
             <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-center">
               <h1 className="text-xl font-bold text-emerald-800">
                 Booking Confirmed!
               </h1>
               <p className="text-sm text-emerald-700 mt-1">
-                Your payment was successful and your charging slot is now reserved.
+                Payment succeeded and your charging slot is confirmed.
               </p>
             </div>
 
@@ -250,30 +277,28 @@ function PaymentContent() {
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">Start:</span>
-                <span className="font-medium text-gray-900">
-                  {new Date(reservation.start_time).toLocaleString()}
+                <span dir="ltr" className="font-medium text-gray-900">
+                  {formatDateTime(reservation.start_time)}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">End:</span>
-                <span className="font-medium text-gray-900">
-                  {new Date(reservation.end_time).toLocaleString()}
+                <span dir="ltr" className="font-medium text-gray-900">
+                  {formatDateTime(reservation.end_time)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Status:</span>
+                <span className="text-gray-600">Booking Status:</span>
                 <span className="font-semibold text-emerald-700 capitalize">
                   {reservation.status}
                 </span>
               </div>
-              {paymentRecord && (
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Card Used:</span>
-                  <span className="font-medium text-gray-900">
-                    •••• •••• •••• {paymentRecord.card_last4}
-                  </span>
-                </div>
-              )}
+              <div className="flex justify-between">
+                <span className="text-gray-600">Receipt Status:</span>
+                <span className="font-semibold text-emerald-700 capitalize">
+                  {paymentRecord.status} (•••• {paymentRecord.card_last4})
+                </span>
+              </div>
               <div className="flex justify-between border-t border-gray-200 pt-2 mt-2">
                 <span className="font-semibold text-gray-900">Amount Paid:</span>
                 <span className="font-bold text-emerald-700">
@@ -299,14 +324,13 @@ function PaymentContent() {
           </div>
         )}
 
-        {/* VIEW 2: Payment Failed (askToRetryPayment) */}
         {paymentView === "failed" && (
           <div className="space-y-5 text-center">
             <div className="p-4 rounded-lg bg-red-50 border border-red-200">
               <h1 className="text-xl font-bold text-red-800">Payment Failed</h1>
               <p className="text-sm text-red-700 mt-1">
-                Your payment was declined and your reservation has not been confirmed.
-                Please retry or use another payment method.
+                Payment was declined. Your reservation was not confirmed and no
+                successful payment was recorded.
               </p>
             </div>
 
@@ -328,7 +352,6 @@ function PaymentContent() {
           </div>
         )}
 
-        {/* VIEW 3: Payment Form */}
         {paymentView === "form" && (
           <div className="space-y-5">
             <div>
@@ -338,7 +361,6 @@ function PaymentContent() {
               </p>
             </div>
 
-            {/* Summary */}
             <div className="p-4 rounded-lg bg-gray-50 border border-gray-200 space-y-1.5 text-sm">
               <div className="flex justify-between">
                 <span className="text-gray-600">Station:</span>
@@ -350,6 +372,12 @@ function PaymentContent() {
                 <span className="text-gray-600">Charger:</span>
                 <span className="font-medium text-gray-900">
                   {charger?.label} ({charger?.connector_type})
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Window:</span>
+                <span dir="ltr" className="font-medium text-gray-900">
+                  {formatDateTime(reservation.start_time)} - {formatDateTime(reservation.end_time)}
                 </span>
               </div>
               <div className="flex justify-between border-t border-gray-200 pt-2 mt-2">
