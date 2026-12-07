@@ -303,8 +303,15 @@ export default function MyReservationsPage() {
               const station = res.chargers?.charging_stations;
               const charger = res.chargers;
               const upcoming = isUpcoming(res);
+              const sortedPayments = Array.isArray(res.payments)
+                ? [...res.payments].sort(
+                    (a, b) => new Date(b.paid_at || 0) - new Date(a.paid_at || 0)
+                  )
+                : [];
               const latestPayment =
-                res.payments && res.payments.length > 0 ? res.payments[0] : null;
+                sortedPayments.find((p) => p.status === "success") ||
+                sortedPayments[0] ||
+                null;
 
               return (
                 <div
@@ -458,35 +465,37 @@ export default function MyReservationsPage() {
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {detailsRes.payments.map((p) => (
-                    <div
-                      key={p.id}
-                      className="p-3 rounded-lg bg-gray-50 border border-gray-200 text-xs flex items-center justify-between"
-                    >
-                      <div>
-                        <p className="font-medium text-gray-900">
-                          Card •••• •••• •••• {p.card_last4}
-                        </p>
-                        <p dir="ltr" className="text-gray-500">
-                          {formatDateTime(p.paid_at)}
-                        </p>
+                  {[...detailsRes.payments]
+                    .sort((a, b) => new Date(b.paid_at || 0) - new Date(a.paid_at || 0))
+                    .map((p) => (
+                      <div
+                        key={p.id}
+                        className="p-3 rounded-lg bg-gray-50 border border-gray-200 text-xs flex items-center justify-between"
+                      >
+                        <div>
+                          <p className="font-medium text-gray-900">
+                            Card •••• •••• •••• {p.card_last4}
+                          </p>
+                          <p dir="ltr" className="text-gray-500">
+                            {formatDateTime(p.paid_at)}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-semibold text-gray-900">
+                            {Number(p.amount).toFixed(2)} SAR
+                          </p>
+                          <span
+                            className={`capitalize font-medium ${
+                              p.status === "success"
+                                ? "text-emerald-700"
+                                : "text-red-600"
+                            }`}
+                          >
+                            {p.status}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <p className="font-semibold text-gray-900">
-                          {Number(p.amount).toFixed(2)} SAR
-                        </p>
-                        <span
-                          className={`capitalize font-medium ${
-                            p.status === "success"
-                              ? "text-emerald-700"
-                              : "text-red-600"
-                          }`}
-                        >
-                          {p.status}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
                 </div>
               )}
             </div>
