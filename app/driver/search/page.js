@@ -474,9 +474,13 @@ export default function SearchPage() {
               className="bg-white rounded-xl shadow p-6"
             >
               <h3 className="text-xl font-bold text-green-700">
-                {station.name}
-              </h3>
-
+               <a
+               href={`/driver/station/${station.id}`}
+               className="hover:underline"
+  >
+               {station.name}
+             </a>
+           </h3>
               <p className="mt-2">{station.city}</p>
               <p className="text-gray-500">{station.address}</p>
 

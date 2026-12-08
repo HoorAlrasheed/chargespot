@@ -303,9 +303,9 @@ export default function ProfilePage() {
               })
             }
           >
-            <option>Type 2</option>
-            <option>CCS2</option>
-            <option>CHAdeMO</option>
+           <option className="bg-white text-black">Type 2</option>
+           <option className="bg-white text-black">CCS2</option>
+           <option className="bg-white text-black">CHAdeMO</option>
           </select>
 
           <button className={buttonClass}>
