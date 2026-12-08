@@ -141,7 +141,7 @@ export default function ChargersPage() {
       <div className="mb-6">
         <h1 className="text-3xl font-bold">Manage Chargers</h1>
         <p className="mt-2 text-gray-600">
-          View and manage charging stations.
+          Add chargers and update their live status.
         </p>
       </div>
 
