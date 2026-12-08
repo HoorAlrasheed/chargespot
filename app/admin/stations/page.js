@@ -58,7 +58,7 @@ export default function StationsPage() {
         city: form.city.trim(),
         address: form.address.trim() || null,
         price_per_kwh: Number(form.price_per_kwh),
-        opening_hours: form.opening_hours.trim() || null,
+        opening_hours: form.opening_hours.trim() || "24/7",
       })
       .select();
 
@@ -88,7 +88,7 @@ export default function StationsPage() {
         city: form.city.trim(),
         address: form.address.trim() || null,
         price_per_kwh: Number(form.price_per_kwh),
-        opening_hours: form.opening_hours.trim() || null,
+        opening_hours: form.opening_hours.trim() || "24/7",
       })
       .eq("id", editingStation.id);
 
@@ -105,7 +105,33 @@ export default function StationsPage() {
   }
 
   async function handleDelete(station) {
-    if (!window.confirm(`Delete "${station.name}"?`)) return;
+    // Deleting a station also deletes its chargers, reservations and payments
+    // (on delete cascade), so a station with booking history cannot be deleted.
+    const { count, error: countError } = await supabase
+      .from("reservations")
+      .select("id, chargers!inner(station_id)", { count: "exact", head: true })
+      .eq("chargers.station_id", station.id);
+
+    if (countError) {
+      alert(countError.message);
+      return;
+    }
+
+    if (count > 0) {
+      alert(
+        `"${station.name}" has ${count} reservation(s) and cannot be deleted, ` +
+          "because that would also delete their payment records. " +
+          "Set its chargers to Out of Service from the Chargers page instead."
+      );
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Delete "${station.name}" and all of its chargers? This cannot be undone.`
+      )
+    )
+      return;
 
     const { error } = await supabase
       .from("charging_stations")
