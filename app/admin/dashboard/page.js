@@ -33,11 +33,20 @@ export default function AdminDashboardPage() {
   const [allReservations, setAllReservations] = useState([]);
   const [allPayments, setAllPayments] = useState([]);
 
-  const todayStr = new Date().toISOString().split("T")[0];
-  const firstOfMonthStr = `${todayStr.slice(0, 7)}-01`;
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
-  const [fromDate, setFromDate] = useState(firstOfMonthStr);
-  const [toDate, setToDate] = useState(todayStr);
+  useEffect(() => {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
+      now.getDate()
+    )}`;
+    const firstOfMonthStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+
+    setFromDate((prev) => prev || firstOfMonthStr);
+    setToDate((prev) => prev || todayStr);
+  }, []);
 
   useEffect(() => {
     async function init() {
@@ -183,7 +192,7 @@ export default function AdminDashboardPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `chargespot-report-${fromDate}-to-${toDate}.csv`;
+    link.download = `chargespot-report-${fromDate || "start"}-to-${toDate || "end"}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
