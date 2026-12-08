@@ -106,6 +106,9 @@ export default function UsersPage() {
                     {user.is_suspended ? "Suspended" : "Active"}
                   </td>
                   <td className="p-3">
+                    {user.role === "admin" ? (
+                      <span className="text-sm text-gray-400">—</span>
+                    ) : (
                     <button
                       onClick={() => handleSuspend(user)}
                       className={`rounded px-3 py-2 text-white ${
@@ -116,6 +119,7 @@ export default function UsersPage() {
                     >
                       {user.is_suspended ? "Reactivate" : "Suspend"}
                     </button>
+                    )}
                   </td>
                 </tr>
               ))
