@@ -138,6 +138,19 @@ export default function SearchPage() {
     fetchStations(filters);
   }
 
+  // Show all stations as soon as the page opens, before any search.
+  useEffect(() => {
+    const filters = {
+      search: "",
+      connectorType: "All",
+      availableOnly: false,
+      maxPrice: "",
+    };
+
+    activeFilters.current = filters;
+    fetchStations(filters);
+  }, [fetchStations]);
+
   useEffect(() => {
     const channel = supabase
       .channel("driver-charger-updates")
