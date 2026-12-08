@@ -3,11 +3,9 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 export default function SearchPage() {
-  const router = useRouter();
 
   const [search, setSearch] = useState("");
   const [stations, setStations] = useState([]);
@@ -259,54 +257,17 @@ export default function SearchPage() {
     }
   }
 
-  async function handleLogout() {
-    const { error: logoutError } = await supabase.auth.signOut();
-
-    if (logoutError) {
-      setError(logoutError.message);
-      return;
-    }
-
-    router.replace("/login");
-  }
-
   return (
     <main className="min-h-screen bg-gray-100 p-6 text-gray-900">
       <div className="max-w-5xl mx-auto">
 
-        <h1 className="text-3xl font-bold text-green-700 mb-6">
-          ChargeSpot
-        </h1>
-
-        <div className="flex flex-wrap gap-3 mb-6">
-          <Link
-            href="/driver/profile"
-            className="bg-green-600 text-white px-4 py-2 rounded-lg"
-          >
-            My Profile
-          </Link>
-
-          <Link
-            href="/driver/reservations"
-            className="bg-green-600 text-white px-4 py-2 rounded-lg"
-          >
-            My Reservations
-          </Link>
-
+        <div className="flex justify-end mb-6">
           <button
             type="button"
             onClick={toggleReports}
             className="bg-green-600 text-white px-4 py-2 rounded-lg"
           >
             {showReports ? "Hide Reports" : "My Reports"}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="bg-red-600 text-white px-4 py-2 rounded-lg"
-          >
-            Logout
           </button>
         </div>
 
