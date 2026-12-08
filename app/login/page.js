@@ -48,7 +48,7 @@ export default function LoginPage() {
       }
 
       if (profile.role === "admin") {
-        router.replace("/admin/flagged-chargers");
+        router.replace("/admin/dashboard");
       } else if (profile.role === "driver") {
         router.replace("/driver/search");
       } else {
